@@ -1,21 +1,19 @@
 name: test
 
 on:
-  push:
-    branches:
-      - trunk
-    paths-ignore:
-      - LICENSE
-      - README.md
+  pull_request:
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
+      - name: Checkout repo
+        uses: actions/checkout@v2
 
-      - uses: denolib/setup-deno@v2
+      - name: Install Deno 2.9
+        uses: denolib/setup-deno@v2
         with:
-          deno-version: v1.x
+          deno-version: ~2.9
 
-      - run: deno test
+      - name: Run tests
+        run: deno test

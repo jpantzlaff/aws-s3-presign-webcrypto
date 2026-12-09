@@ -28,17 +28,25 @@ Deno.test('calculates an SHA-256 digest', async () => {
   )
 })
 
+Deno.test('hashes only the bytes in a shared-buffer view', async () => {
+  const bytes = encodeString('[sample text]')
+  const shared = new Uint8Array(new SharedArrayBuffer(bytes.length))
+  shared.set(bytes)
+
+  assertEquals(await sha256(shared.subarray(1, -1)), await sha256('sample text'))
+})
+
 Deno.test('calculates an HMAC SHA-256 signature', async () => {
   assertEquals(
     await hmacSha256Hex(
-      encodeString('sample key'),
+      encodeString('sample key').buffer,
       'sample value'
     ),
     'c95d935bc17cec2e0d8f951fe5e0c63c6ef2eb5842a9ebac1a47fc22ac341877'
   )
 })
 
-Deno.test('creates a presigned URL', async () => {
+Deno.test('creates a presigned S3 URL', async () => {
   assertEquals(
     await getSignedUrl(baseTestOptions),
     [
@@ -72,7 +80,7 @@ Deno.test('creates a presigned URL with a session token', async () => {
   )
 })
 
-Deno.test('creates a presigned URL from unsafe characters', async () => {
+Deno.test('creates a presigned S3 URL from unsafe characters', async () => {
   assertEquals(
     await getSignedUrl({
       ...baseTestOptions,
@@ -86,6 +94,54 @@ Deno.test('creates a presigned URL from unsafe characters', async () => {
       '&X-Amz-Expires=86400',
       '&X-Amz-SignedHeaders=host',
       '&X-Amz-Signature=1d9726757dba63fa22401269885b04d9a91ca6859b2f53ffe181cc1e2e7d4dcd',
+    ].join('')
+  )
+})
+
+Deno.test('signs and emits RFC 3986 query parameters sorted by encoded name', async () => {
+  assertEquals(
+    await getSignedUrl({
+      ...baseTestOptions,
+      query: {
+        'q\u00e9': 7,
+        q: 'a b+~*',
+        '\u00e9': '',
+      },
+    }),
+    [
+      'https://s3.amazonaws.com/examplebucket/test.txt',
+      '?%C3%A9=',
+      '&X-Amz-Algorithm=AWS4-HMAC-SHA256',
+      '&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request',
+      '&X-Amz-Date=20130524T000000Z',
+      '&X-Amz-Expires=86400',
+      '&X-Amz-SignedHeaders=host',
+      '&q=a%20b%2B~%2A',
+      '&q%C3%A9=7',
+      '&X-Amz-Signature=94c3a7c1b78c69826b8697857f1cd2adf032e71f31389185795f7ab1265bd337',
+    ].join('')
+  )
+})
+
+Deno.test('creates a presigned API Gateway URL with a request body', async () => {
+  assertEquals(
+    await getSignedUrl({
+      ...baseTestOptions,
+      body: encodeString('[{"message":"hello"}]').subarray(1, -1),
+      endpoint: 'a1b2c3d4e5.execute-api.us-west-2.amazonaws.com',
+      method: 'POST',
+      path: '/prod/messages',
+      region: 'us-west-2',
+      service: 'execute-api',
+    }),
+    [
+      'https://a1b2c3d4e5.execute-api.us-west-2.amazonaws.com/prod/messages',
+      '?X-Amz-Algorithm=AWS4-HMAC-SHA256',
+      '&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-west-2%2Fexecute-api%2Faws4_request',
+      '&X-Amz-Date=20130524T000000Z',
+      '&X-Amz-Expires=86400',
+      '&X-Amz-SignedHeaders=host',
+      '&X-Amz-Signature=0d202ef1299903e9443ea53b69ca3086bf43a339c6b8179ce3ed164de0b1db9e',
     ].join('')
   )
 })
