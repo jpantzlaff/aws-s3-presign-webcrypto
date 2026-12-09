@@ -93,24 +93,33 @@ function parseOptions(provided: GetSignedUrlOptions): Required<GetSignedUrlOptio
 }
 
 function getQueryParameters(options: Required<GetSignedUrlOptions>): URLSearchParams {
+  const {
+    accessKeyId,
+    date,
+    expiresIn,
+    query,
+    region,
+    sessionToken
+  } = options
   return new URLSearchParams({
     'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
-    'X-Amz-Credential': `${options.accessKeyId}/${ymd(options.date)}/${options.region}/s3/aws4_request`,
-    'X-Amz-Date': isoDate(options.date),
-    'X-Amz-Expires': options.expiresIn.toString(),
+    'X-Amz-Credential': `${accessKeyId}/${ymd(date)}/${region}/s3/aws4_request`,
+    'X-Amz-Date': isoDate(date),
+    'X-Amz-Expires': expiresIn.toString(),
     'X-Amz-SignedHeaders': 'host',
-    ...(options.sessionToken ? {'X-Amz-Security-Token': options.sessionToken} : {}),
-    ...options.query
+    ...(sessionToken ? {'X-Amz-Security-Token': sessionToken} : {}),
+    ...query
   })
 }
 
 function getCanonicalRequest(options: Required<GetSignedUrlOptions>, queryParameters: URLSearchParams): string {
+  const {endpoint, method, path} = options
   queryParameters.sort()
   return [
-    options.method, NEWLINE,
-    options.path, NEWLINE,
+    method, NEWLINE,
+    path, NEWLINE,
     queryParameters.toString(), NEWLINE,
-    `host:${options.endpoint}`, NEWLINE,
+    `host:${endpoint}`, NEWLINE,
     NEWLINE,
     'host', NEWLINE,
     'UNSIGNED-PAYLOAD'
@@ -118,19 +127,21 @@ function getCanonicalRequest(options: Required<GetSignedUrlOptions>, queryParame
 }
 
 async function getSignaturePayload(options: Required<GetSignedUrlOptions>, payload: string): Promise<string> {
+  const {date, region} = options
   return [
     'AWS4-HMAC-SHA256', NEWLINE,
-    isoDate(options.date), NEWLINE,
-    `${ymd(options.date)}/${options.region}/s3/aws4_request`, NEWLINE,
+    isoDate(date), NEWLINE,
+    `${ymd(date)}/${region}/s3/aws4_request`, NEWLINE,
     await sha256(payload)
   ].join('')
 }
 
 async function getSignatureKey(options: Required<GetSignedUrlOptions>): Promise<ArrayBuffer> {
-  let key: ArrayBuffer = encodeString(`AWS4${options.secretAccessKey}`).buffer
+  const {date, region, secretAccessKey} = options
+  let key = encodeString(`AWS4${secretAccessKey}`).buffer
   const components = [
-    ymd(options.date),
-    options.region,
+    ymd(date),
+    region,
     's3',
     'aws4_request'
   ]
@@ -141,8 +152,10 @@ async function getSignatureKey(options: Required<GetSignedUrlOptions>): Promise<
 }
 
 function getUrl(options: Required<GetSignedUrlOptions>, queryParameters: URLSearchParams, signature: string): string {
-  queryParameters.set('X-Amz-Signature', signature)
-  return `${options.protocol}://${options.endpoint}${options.path}?${new URLSearchParams(queryParameters).toString()}`
+  const {endpoint, path, protocol} = options
+  const params = new URLSearchParams(queryParameters)
+  params.set('X-Amz-Signature', signature)
+  return `${protocol}://${endpoint}${path}?${params}`
 }
 
 export async function getSignedUrl(options: GetSignedUrlOptions): Promise<string> {
