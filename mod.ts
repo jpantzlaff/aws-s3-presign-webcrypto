@@ -12,6 +12,7 @@ export interface GetSignedUrlOptions {
   date?: Date
   endpoint?: string
   protocol?: 'http' | 'https'
+  service?: string
 }
 
 export function encodeString(data: string): Uint8Array<ArrayBuffer> {
@@ -87,6 +88,7 @@ function parseOptions(provided: GetSignedUrlOptions): Required<GetSignedUrlOptio
     endpoint: 's3.amazonaws.com',
     query: {},
     protocol: 'https',
+    service: 's3',
     ...provided,
     path
   }
@@ -99,11 +101,12 @@ function getQueryParameters(options: Required<GetSignedUrlOptions>): URLSearchPa
     expiresIn,
     query,
     region,
+    service,
     sessionToken
   } = options
   return new URLSearchParams({
     'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
-    'X-Amz-Credential': `${accessKeyId}/${ymd(date)}/${region}/s3/aws4_request`,
+    'X-Amz-Credential': `${accessKeyId}/${ymd(date)}/${region}/${service}/aws4_request`,
     'X-Amz-Date': isoDate(date),
     'X-Amz-Expires': expiresIn.toString(),
     'X-Amz-SignedHeaders': 'host',
@@ -127,22 +130,22 @@ function getCanonicalRequest(options: Required<GetSignedUrlOptions>, queryParame
 }
 
 async function getSignaturePayload(options: Required<GetSignedUrlOptions>, payload: string): Promise<string> {
-  const {date, region} = options
+  const {date, region, service} = options
   return [
     'AWS4-HMAC-SHA256', NEWLINE,
     isoDate(date), NEWLINE,
-    `${ymd(date)}/${region}/s3/aws4_request`, NEWLINE,
+    `${ymd(date)}/${region}/${service}/aws4_request`, NEWLINE,
     await sha256(payload)
   ].join('')
 }
 
 async function getSignatureKey(options: Required<GetSignedUrlOptions>): Promise<ArrayBuffer> {
-  const {date, region, secretAccessKey} = options
+  const {date, region, secretAccessKey, service} = options
   let key = encodeString(`AWS4${secretAccessKey}`).buffer
   const components = [
     ymd(date),
     region,
-    's3',
+    service,
     'aws4_request'
   ]
   for (const component of components) {
