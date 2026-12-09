@@ -1,8 +1,18 @@
 const NEWLINE = '\n'
 
 export interface GetSignedUrlOptions {
+  /**
+   * Obtained from your AWS session or STS credentials.
+   */
   accessKeyId: string
+  /**
+   * The path to the resource, akin to `pathname` from the `URL` API.
+   * Do not include the hostname; this should be set in `endpoint` if needed.
+   */
   path: string
+  /**
+   * Obtained from your AWS session or STS credentials.
+   */
   secretAccessKey: string
   /**
    * The body you intend to send in the request. Only relevant for `POST`
