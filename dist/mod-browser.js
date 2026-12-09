@@ -7,7 +7,10 @@ function hex(data) {
   return Array.from(new Uint8Array(data)).map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 export async function sha256(data) {
-  const digest = await crypto.subtle.digest("SHA-256", encodeString(data));
+  if (typeof data === "string") {
+    data = encodeString(data);
+  }
+  const digest = await crypto.subtle.digest("SHA-256", data);
   return hex(digest);
 }
 async function hmacSha256(keyData, data) {
@@ -53,65 +56,81 @@ function parseOptions(provided) {
     `/${provided.path}`.replace(/\/\//g, "/")
   );
   return {
-    ...{
-      method: "GET",
-      region: "us-east-1",
-      expiresIn: 86400,
-      date: /* @__PURE__ */ new Date(),
-      sessionToken: "",
-      endpoint: "s3.amazonaws.com",
-      query: {},
-      protocol: "https"
-    },
+    method: "GET",
+    region: "us-east-1",
+    expiresIn: 86400,
+    date: /* @__PURE__ */ new Date(),
+    sessionToken: "",
+    endpoint: "s3.amazonaws.com",
+    query: {},
+    protocol: "https",
+    service: "s3",
+    body: "",
     ...provided,
     path
   };
 }
 function getQueryParameters(options) {
+  const {
+    accessKeyId,
+    date,
+    expiresIn,
+    query,
+    region,
+    service,
+    sessionToken
+  } = options;
   return new URLSearchParams({
     "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
-    "X-Amz-Credential": `${options.accessKeyId}/${ymd(options.date)}/${options.region}/s3/aws4_request`,
-    "X-Amz-Date": isoDate(options.date),
-    "X-Amz-Expires": options.expiresIn.toString(),
+    "X-Amz-Credential": `${accessKeyId}/${ymd(date)}/${region}/${service}/aws4_request`,
+    "X-Amz-Date": isoDate(date),
+    "X-Amz-Expires": expiresIn.toString(),
     "X-Amz-SignedHeaders": "host",
-    ...options.sessionToken ? { "X-Amz-Security-Token": options.sessionToken } : {},
-    ...options.query
+    ...sessionToken ? { "X-Amz-Security-Token": sessionToken } : {},
+    ...query
   });
 }
-function getCanonicalRequest(options, queryParameters) {
+async function getCanonicalRequest(options, queryParameters) {
+  const { body, endpoint, method, path, service } = options;
+  let hash = "UNSIGNED-PAYLOAD";
+  if (service !== "s3") {
+    hash = await sha256(body);
+  }
   queryParameters.sort();
   return [
-    options.method,
+    method,
     NEWLINE,
-    options.path,
+    path,
     NEWLINE,
     queryParameters.toString(),
     NEWLINE,
-    `host:${options.endpoint}`,
+    `host:${endpoint}`,
     NEWLINE,
     NEWLINE,
     "host",
     NEWLINE,
-    "UNSIGNED-PAYLOAD"
+    hash
   ].join("");
 }
 async function getSignaturePayload(options, payload) {
+  const { date, region, service } = options;
   return [
     "AWS4-HMAC-SHA256",
     NEWLINE,
-    isoDate(options.date),
+    isoDate(date),
     NEWLINE,
-    `${ymd(options.date)}/${options.region}/s3/aws4_request`,
+    `${ymd(date)}/${region}/${service}/aws4_request`,
     NEWLINE,
     await sha256(payload)
   ].join("");
 }
 async function getSignatureKey(options) {
-  let key = encodeString(`AWS4${options.secretAccessKey}`);
+  const { date, region, secretAccessKey, service } = options;
+  let key = encodeString(`AWS4${secretAccessKey}`).buffer;
   const components = [
-    ymd(options.date),
-    options.region,
-    "s3",
+    ymd(date),
+    region,
+    service,
     "aws4_request"
   ];
   for (const component of components) {
@@ -120,13 +139,15 @@ async function getSignatureKey(options) {
   return key;
 }
 function getUrl(options, queryParameters, signature) {
-  queryParameters.set("X-Amz-Signature", signature);
-  return `${options.protocol}://${options.endpoint}${options.path}?${new URLSearchParams(queryParameters).toString()}`;
+  const { endpoint, path, protocol } = options;
+  const params = new URLSearchParams(queryParameters);
+  params.set("X-Amz-Signature", signature);
+  return `${protocol}://${endpoint}${path}?${params}`;
 }
 export async function getSignedUrl(options) {
   const parsedOptions = parseOptions(options);
   const queryParameters = getQueryParameters(parsedOptions);
-  const canonicalRequest = getCanonicalRequest(parsedOptions, queryParameters);
+  const canonicalRequest = await getCanonicalRequest(parsedOptions, queryParameters);
   const signaturePayload = await getSignaturePayload(parsedOptions, canonicalRequest);
   const signatureKey = await getSignatureKey(parsedOptions);
   const signature = await hmacSha256Hex(signatureKey, signaturePayload);
