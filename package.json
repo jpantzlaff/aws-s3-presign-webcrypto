@@ -1,7 +1,7 @@
 {
   "name": "@jpantzlaff/aws-s3-presign-webcrypto",
   "version": "1.1.0",
-  "description": "Calculates presigned URLs for AWS S3 using the Web Crypto API.",
+  "description": "Calculates presigned URLs for AWS using the Web Crypto API.",
   "main": "dist/mod-node.js",
   "browser": "dist/mod-browser.js",
   "types": "dist/mod.d.ts",
