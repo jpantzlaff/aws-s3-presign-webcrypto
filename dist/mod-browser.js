@@ -7,10 +7,15 @@ function hex(data) {
   return Array.from(new Uint8Array(data)).map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 export async function sha256(data) {
+  let bytes;
   if (typeof data === "string") {
-    data = encodeString(data);
+    bytes = encodeString(data);
+  } else if (data.buffer instanceof ArrayBuffer) {
+    bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  } else {
+    bytes = new Uint8Array(data);
   }
-  const digest = await crypto.subtle.digest("SHA-256", data);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
   return hex(digest);
 }
 async function hmacSha256(keyData, data) {
@@ -70,7 +75,7 @@ function parseOptions(provided) {
     path
   };
 }
-function getQueryParameters(options) {
+function getCanonicalQueryString(options) {
   const {
     accessKeyId,
     date,
@@ -80,7 +85,7 @@ function getQueryParameters(options) {
     service,
     sessionToken
   } = options;
-  return new URLSearchParams({
+  const parameters = {
     "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
     "X-Amz-Credential": `${accessKeyId}/${ymd(date)}/${region}/${service}/aws4_request`,
     "X-Amz-Date": isoDate(date),
@@ -88,21 +93,36 @@ function getQueryParameters(options) {
     "X-Amz-SignedHeaders": "host",
     ...sessionToken ? { "X-Amz-Security-Token": sessionToken } : {},
     ...query
-  });
+  };
+  delete parameters["X-Amz-Signature"];
+  return Object.entries(parameters).map(([name, value]) => ({
+    name: encodeRFC3986URIComponent(name),
+    value: encodeRFC3986URIComponent(String(value))
+  })).sort(sortByProperty("name")).map(({ name, value }) => `${name}=${value}`).join("&");
 }
-async function getCanonicalRequest(options, queryParameters) {
+function sortByProperty(propName) {
+  return (a, b) => {
+    if (a[propName] === b[propName]) {
+      return 0;
+    }
+    if (a[propName] > b[propName]) {
+      return 1;
+    }
+    return -1;
+  };
+}
+async function getCanonicalRequest(options, canonicalQuery) {
   const { body, endpoint, method, path, service } = options;
   let hash = "UNSIGNED-PAYLOAD";
   if (service !== "s3") {
     hash = await sha256(body);
   }
-  queryParameters.sort();
   return [
     method,
     NEWLINE,
     path,
     NEWLINE,
-    queryParameters.toString(),
+    canonicalQuery,
     NEWLINE,
     `host:${endpoint}`,
     NEWLINE,
@@ -138,19 +158,17 @@ async function getSignatureKey(options) {
   }
   return key;
 }
-function getUrl(options, queryParameters, signature) {
+function getUrl(options, canonicalQuery, signature) {
   const { endpoint, path, protocol } = options;
-  const params = new URLSearchParams(queryParameters);
-  params.set("X-Amz-Signature", signature);
-  return `${protocol}://${endpoint}${path}?${params}`;
+  return `${protocol}://${endpoint}${path}?${canonicalQuery}&X-Amz-Signature=${signature}`;
 }
 export async function getSignedUrl(options) {
   const parsedOptions = parseOptions(options);
-  const queryParameters = getQueryParameters(parsedOptions);
-  const canonicalRequest = await getCanonicalRequest(parsedOptions, queryParameters);
+  const canonicalQuery = getCanonicalQueryString(parsedOptions);
+  const canonicalRequest = await getCanonicalRequest(parsedOptions, canonicalQuery);
   const signaturePayload = await getSignaturePayload(parsedOptions, canonicalRequest);
   const signatureKey = await getSignatureKey(parsedOptions);
   const signature = await hmacSha256Hex(signatureKey, signaturePayload);
-  const url = getUrl(parsedOptions, queryParameters, signature);
+  const url = getUrl(parsedOptions, canonicalQuery, signature);
   return url;
 }

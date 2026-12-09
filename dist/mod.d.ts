@@ -15,11 +15,12 @@ export interface GetSignedUrlOptions {
 	 */
 	secretAccessKey: string;
 	/**
-	 * The body you intend to send in the request. Only relevant for `POST`
-	 * and `PUT` requests to services other than S3. Can be omitted if the
-	 * body will be empty.
+	 * The body you intend to send in the request.
+	 * Only relevant for `POST` and `PUT` requests to services other than S3.
+	 * Can be omitted if the body will be empty.
+	 * In Node.js, a `Buffer` can also be passed.
 	 */
-	body?: string | Uint8Array<ArrayBuffer>;
+	body?: string | Uint8Array;
 	/**
 	 * @deprecated
 	 * Forces a creation date other than `Date.now`. Only used for testing.
@@ -47,6 +48,7 @@ export interface GetSignedUrlOptions {
 	protocol?: "http" | "https";
 	/**
 	 * Additional query parameters that should be set on the URL.
+	 * Provide unencoded names and values.
 	 */
 	query?: Record<string, string | number>;
 	/**
@@ -63,8 +65,9 @@ export interface GetSignedUrlOptions {
 	 */
 	sessionToken?: string;
 }
-export declare function encodeString(data: string): Uint8Array<ArrayBuffer>;
-export declare function sha256(data: string | Uint8Array<ArrayBuffer>): Promise<string>;
+/** Encodes a string as UTF-8 bytes backed by a new ArrayBuffer. */
+export declare function encodeString(data: string): ReturnType<Uint8ArrayConstructor["of"]>;
+export declare function sha256(data: string | Uint8Array): Promise<string>;
 export declare function hmacSha256Hex(key: ArrayBuffer, data: string): Promise<string>;
 export declare function getSignedUrl(options: GetSignedUrlOptions): Promise<string>;
 
