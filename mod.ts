@@ -115,7 +115,10 @@ function getQueryParameters(options: Required<GetSignedUrlOptions>): URLSearchPa
   })
 }
 
-function getCanonicalRequest(options: Required<GetSignedUrlOptions>, queryParameters: URLSearchParams): string {
+function getCanonicalRequest(
+  options: Required<GetSignedUrlOptions>,
+  queryParameters: URLSearchParams
+): string {
   const {endpoint, method, path} = options
   queryParameters.sort()
   return [
@@ -129,7 +132,10 @@ function getCanonicalRequest(options: Required<GetSignedUrlOptions>, queryParame
   ].join('')
 }
 
-async function getSignaturePayload(options: Required<GetSignedUrlOptions>, payload: string): Promise<string> {
+async function getSignaturePayload(
+  options: Required<GetSignedUrlOptions>,
+  payload: string
+): Promise<string> {
   const {date, region, service} = options
   return [
     'AWS4-HMAC-SHA256', NEWLINE,
@@ -154,7 +160,11 @@ async function getSignatureKey(options: Required<GetSignedUrlOptions>): Promise<
   return key
 }
 
-function getUrl(options: Required<GetSignedUrlOptions>, queryParameters: URLSearchParams, signature: string): string {
+function getUrl(
+  options: Required<GetSignedUrlOptions>,
+  queryParameters: URLSearchParams,
+  signature: string
+): string {
   const {endpoint, path, protocol} = options
   const params = new URLSearchParams(queryParameters)
   params.set('X-Amz-Signature', signature)
