@@ -1,19 +1,57 @@
 const NEWLINE = '\n'
 
 export interface GetSignedUrlOptions {
-  path: string
-  query?: Record<string, string | number>
   accessKeyId: string
+  path: string
   secretAccessKey: string
-  sessionToken?: string
-  method?: 'DELETE' | 'GET' | 'HEAD' | 'POST' | 'PUT'
-  region?: string
-  expiresIn?: number
-  date?: Date
-  endpoint?: string
-  protocol?: 'http' | 'https'
-  service?: string
+  /**
+   * The body you intend to send in the request. Only relevant for `POST`
+   * and `PUT` requests to services other than S3. Can be omitted if the
+   * body will be empty.
+   */
   body?: string | Uint8Array<ArrayBuffer>
+  /**
+   * @deprecated
+   * Forces a creation date other than `Date.now`. Only used for testing.
+   */
+  date?: Date
+  /**
+   * The root URL of the service. Defaults to `s3.amazonaws.com`.
+   * Only needed for non-S3 requests or unusual cases.
+   */
+  endpoint?: string
+  /**
+   * How long the presigned URL should be valid for, in seconds.
+   * Note that if the `secretAccessKey` is valid for less time
+   * than this, the shorter expiration period will apply.
+   * Defaults to `86400` (1 day).
+   */
+  expiresIn?: number
+  /**
+   * The HTTP request method. Defaults to `GET`.
+   */
+  method?: 'DELETE' | 'GET' | 'HEAD' | 'POST' | 'PUT'
+  /**
+   * The request protocol. Defaults to `https`.
+   */
+  protocol?: 'http' | 'https'
+  /**
+   * Additional query parameters that should be set on the URL.
+   */
+  query?: Record<string, string | number>
+  /**
+   * Defaults to `us-east-1`.
+   */
+  region?: string
+  /**
+   * The service that the request is being signed for.
+   * Defaults to `s3`; for other services, this must be provided.
+   */
+  service?: string
+  /**
+   * Needed if the signing credentials were issued by STS.
+   */
+  sessionToken?: string
 }
 
 export function encodeString(data: string): Uint8Array<ArrayBuffer> {
