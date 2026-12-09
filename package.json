@@ -23,7 +23,8 @@
   "homepage": "https://github.com/jpantzlaff/aws-s3-presign-webcrypto#readme",
   "devDependencies": {
     "dts-bundle-generator": "^9.0.0",
-    "esbuild": "^0.25.2"
+    "esbuild": "^0.25.2",
+    "typescript": "^6.0.3"
   },
   "engines": {
     "node": ">=15"
