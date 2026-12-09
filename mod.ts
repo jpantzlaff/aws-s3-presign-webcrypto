@@ -79,16 +79,14 @@ function parseOptions(provided: GetSignedUrlOptions): Required<GetSignedUrlOptio
     `/${provided.path}`.replace(/\/\//g, '/')
   )
   return {
-    ...{
-      method: 'GET',
-      region: 'us-east-1',
-      expiresIn: 86400,
-      date: new Date(),
-      sessionToken: '',
-      endpoint: 's3.amazonaws.com',
-      query: {},
-      protocol: 'https'
-    },
+    method: 'GET',
+    region: 'us-east-1',
+    expiresIn: 86400,
+    date: new Date(),
+    sessionToken: '',
+    endpoint: 's3.amazonaws.com',
+    query: {},
+    protocol: 'https',
     ...provided,
     path
   }
