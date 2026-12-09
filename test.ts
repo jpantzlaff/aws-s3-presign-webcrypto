@@ -98,6 +98,31 @@ Deno.test('creates a presigned S3 URL from unsafe characters', async () => {
   )
 })
 
+Deno.test('signs and emits RFC 3986 query parameters sorted by encoded name', async () => {
+  assertEquals(
+    await getSignedUrl({
+      ...baseTestOptions,
+      query: {
+        'q\u00e9': 7,
+        q: 'a b+~*',
+        '\u00e9': '',
+      },
+    }),
+    [
+      'https://s3.amazonaws.com/examplebucket/test.txt',
+      '?%C3%A9=',
+      '&X-Amz-Algorithm=AWS4-HMAC-SHA256',
+      '&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request',
+      '&X-Amz-Date=20130524T000000Z',
+      '&X-Amz-Expires=86400',
+      '&X-Amz-SignedHeaders=host',
+      '&q=a%20b%2B~%2A',
+      '&q%C3%A9=7',
+      '&X-Amz-Signature=94c3a7c1b78c69826b8697857f1cd2adf032e71f31389185795f7ab1265bd337',
+    ].join('')
+  )
+})
+
 Deno.test('creates a presigned API Gateway URL with a request body', async () => {
   assertEquals(
     await getSignedUrl({

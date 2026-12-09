@@ -48,6 +48,7 @@ export interface GetSignedUrlOptions {
   protocol?: 'http' | 'https'
   /**
    * Additional query parameters that should be set on the URL.
+   * Provide unencoded names and values.
    */
   query?: Record<string, string | number>
   /**
@@ -155,7 +156,7 @@ function parseOptions(provided: GetSignedUrlOptions): Required<GetSignedUrlOptio
   }
 }
 
-function getQueryParameters(options: Required<GetSignedUrlOptions>): URLSearchParams {
+function getCanonicalQueryString(options: Required<GetSignedUrlOptions>): string {
   const {
     accessKeyId,
     date,
@@ -165,7 +166,7 @@ function getQueryParameters(options: Required<GetSignedUrlOptions>): URLSearchPa
     service,
     sessionToken
   } = options
-  return new URLSearchParams({
+  const parameters: Record<string, string | number> = {
     'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
     'X-Amz-Credential': `${accessKeyId}/${ymd(date)}/${region}/${service}/aws4_request`,
     'X-Amz-Date': isoDate(date),
@@ -173,23 +174,43 @@ function getQueryParameters(options: Required<GetSignedUrlOptions>): URLSearchPa
     'X-Amz-SignedHeaders': 'host',
     ...(sessionToken ? {'X-Amz-Security-Token': sessionToken} : {}),
     ...query
-  })
+  }
+  delete parameters['X-Amz-Signature']
+  return Object.entries(parameters)
+    .map(([name, value]) => ({
+      name: encodeRFC3986URIComponent(name),
+      value: encodeRFC3986URIComponent(String(value)),
+    }))
+    .sort(sortByProperty('name'))
+    .map(({name, value}) => `${name}=${value}`)
+    .join('&')
+}
+
+function sortByProperty<T extends Record<string, unknown>>(propName: keyof T) {
+  return (a: T, b: T): number => {
+    if (a[propName] === b[propName]) {
+      return 0
+    }
+    if (a[propName] > b[propName]) {
+      return 1
+    }
+    return -1
+  }
 }
 
 async function getCanonicalRequest(
   options: Required<GetSignedUrlOptions>,
-  queryParameters: URLSearchParams
+  canonicalQuery: string
 ): Promise<string> {
   const {body, endpoint, method, path, service} = options
   let hash = 'UNSIGNED-PAYLOAD'
   if (service !== 's3') {
     hash = await sha256(body)
   }
-  queryParameters.sort()
   return [
     method, NEWLINE,
     path, NEWLINE,
-    queryParameters.toString(), NEWLINE,
+    canonicalQuery, NEWLINE,
     `host:${endpoint}`, NEWLINE,
     NEWLINE,
     'host', NEWLINE,
@@ -227,22 +248,20 @@ async function getSignatureKey(options: Required<GetSignedUrlOptions>): Promise<
 
 function getUrl(
   options: Required<GetSignedUrlOptions>,
-  queryParameters: URLSearchParams,
+  canonicalQuery: string,
   signature: string
 ): string {
   const {endpoint, path, protocol} = options
-  const params = new URLSearchParams(queryParameters)
-  params.set('X-Amz-Signature', signature)
-  return `${protocol}://${endpoint}${path}?${params}`
+  return `${protocol}://${endpoint}${path}?${canonicalQuery}&X-Amz-Signature=${signature}`
 }
 
 export async function getSignedUrl(options: GetSignedUrlOptions): Promise<string> {
   const parsedOptions = parseOptions(options)
-  const queryParameters = getQueryParameters(parsedOptions)
-  const canonicalRequest = await getCanonicalRequest(parsedOptions, queryParameters)
+  const canonicalQuery = getCanonicalQueryString(parsedOptions)
+  const canonicalRequest = await getCanonicalRequest(parsedOptions, canonicalQuery)
   const signaturePayload = await getSignaturePayload(parsedOptions, canonicalRequest)
   const signatureKey = await getSignatureKey(parsedOptions)
   const signature = await hmacSha256Hex(signatureKey, signaturePayload)
-  const url = getUrl(parsedOptions, queryParameters, signature)
+  const url = getUrl(parsedOptions, canonicalQuery, signature)
   return url
 }
