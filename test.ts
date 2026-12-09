@@ -31,14 +31,14 @@ Deno.test('calculates an SHA-256 digest', async () => {
 Deno.test('calculates an HMAC SHA-256 signature', async () => {
   assertEquals(
     await hmacSha256Hex(
-      encodeString('sample key'),
+      encodeString('sample key').buffer,
       'sample value'
     ),
     'c95d935bc17cec2e0d8f951fe5e0c63c6ef2eb5842a9ebac1a47fc22ac341877'
   )
 })
 
-Deno.test('creates a presigned URL', async () => {
+Deno.test('creates a presigned S3 URL', async () => {
   assertEquals(
     await getSignedUrl(baseTestOptions),
     [
@@ -72,7 +72,7 @@ Deno.test('creates a presigned URL with a session token', async () => {
   )
 })
 
-Deno.test('creates a presigned URL from unsafe characters', async () => {
+Deno.test('creates a presigned S3 URL from unsafe characters', async () => {
   assertEquals(
     await getSignedUrl({
       ...baseTestOptions,
@@ -86,6 +86,29 @@ Deno.test('creates a presigned URL from unsafe characters', async () => {
       '&X-Amz-Expires=86400',
       '&X-Amz-SignedHeaders=host',
       '&X-Amz-Signature=1d9726757dba63fa22401269885b04d9a91ca6859b2f53ffe181cc1e2e7d4dcd',
+    ].join('')
+  )
+})
+
+Deno.test('creates a presigned API Gateway URL with a request body', async () => {
+  assertEquals(
+    await getSignedUrl({
+      ...baseTestOptions,
+      body: '{"message":"hello"}',
+      endpoint: 'a1b2c3d4e5.execute-api.us-west-2.amazonaws.com',
+      method: 'POST',
+      path: '/prod/messages',
+      region: 'us-west-2',
+      service: 'execute-api',
+    }),
+    [
+      'https://a1b2c3d4e5.execute-api.us-west-2.amazonaws.com/prod/messages',
+      '?X-Amz-Algorithm=AWS4-HMAC-SHA256',
+      '&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-west-2%2Fexecute-api%2Faws4_request',
+      '&X-Amz-Date=20130524T000000Z',
+      '&X-Amz-Expires=86400',
+      '&X-Amz-SignedHeaders=host',
+      '&X-Amz-Signature=0d202ef1299903e9443ea53b69ca3086bf43a339c6b8179ce3ed164de0b1db9e',
     ].join('')
   )
 })
