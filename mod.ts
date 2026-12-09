@@ -14,7 +14,7 @@ export interface GetSignedUrlOptions {
   protocol?: 'http' | 'https'
 }
 
-export function encodeString(data: string): Uint8Array {
+export function encodeString(data: string): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(data)
 }
 
@@ -127,7 +127,7 @@ async function getSignaturePayload(options: Required<GetSignedUrlOptions>, paylo
 }
 
 async function getSignatureKey(options: Required<GetSignedUrlOptions>): Promise<ArrayBuffer> {
-  let key: ArrayBuffer = encodeString(`AWS4${options.secretAccessKey}`)
+  let key: ArrayBuffer = encodeString(`AWS4${options.secretAccessKey}`).buffer
   const components = [
     ymd(options.date),
     options.region,
