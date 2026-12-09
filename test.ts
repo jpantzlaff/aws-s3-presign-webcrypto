@@ -28,6 +28,14 @@ Deno.test('calculates an SHA-256 digest', async () => {
   )
 })
 
+Deno.test('hashes only the bytes in a shared-buffer view', async () => {
+  const bytes = encodeString('[sample text]')
+  const shared = new Uint8Array(new SharedArrayBuffer(bytes.length))
+  shared.set(bytes)
+
+  assertEquals(await sha256(shared.subarray(1, -1)), await sha256('sample text'))
+})
+
 Deno.test('calculates an HMAC SHA-256 signature', async () => {
   assertEquals(
     await hmacSha256Hex(
@@ -94,7 +102,7 @@ Deno.test('creates a presigned API Gateway URL with a request body', async () =>
   assertEquals(
     await getSignedUrl({
       ...baseTestOptions,
-      body: '{"message":"hello"}',
+      body: encodeString('[{"message":"hello"}]').subarray(1, -1),
       endpoint: 'a1b2c3d4e5.execute-api.us-west-2.amazonaws.com',
       method: 'POST',
       path: '/prod/messages',

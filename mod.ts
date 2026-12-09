@@ -15,11 +15,12 @@ export interface GetSignedUrlOptions {
    */
   secretAccessKey: string
   /**
-   * The body you intend to send in the request. Only relevant for `POST`
-   * and `PUT` requests to services other than S3. Can be omitted if the
-   * body will be empty.
+   * The body you intend to send in the request.
+   * Only relevant for `POST` and `PUT` requests to services other than S3.
+   * Can be omitted if the body will be empty.
+   * In Node.js, a `Buffer` can also be passed.
    */
-  body?: string | Uint8Array<ArrayBuffer>
+  body?: string | Uint8Array
   /**
    * @deprecated
    * Forces a creation date other than `Date.now`. Only used for testing.
@@ -64,7 +65,8 @@ export interface GetSignedUrlOptions {
   sessionToken?: string
 }
 
-export function encodeString(data: string): Uint8Array<ArrayBuffer> {
+/** Encodes a string as UTF-8 bytes backed by a new ArrayBuffer. */
+export function encodeString(data: string): ReturnType<Uint8ArrayConstructor['of']> {
   return new TextEncoder().encode(data)
 }
 
@@ -75,11 +77,17 @@ function hex(data: ArrayBuffer): string {
     .join('')
 }
 
-export async function sha256(data: string | Uint8Array<ArrayBuffer>): Promise<string> {
+export async function sha256(data: string | Uint8Array): Promise<string> {
+  // Web Crypto does not accept views backed by SharedArrayBuffer.
+  let bytes: Uint8Array<ArrayBuffer>
   if (typeof data === 'string') {
-    data = encodeString(data)
+    bytes = encodeString(data)
+  } else if (data.buffer instanceof ArrayBuffer) {
+    bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+  } else {
+    bytes = new Uint8Array(data)
   }
-  const digest = await crypto.subtle.digest('SHA-256', data)
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
   return hex(digest)
 }
 
