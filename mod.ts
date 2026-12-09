@@ -13,6 +13,7 @@ export interface GetSignedUrlOptions {
   endpoint?: string
   protocol?: 'http' | 'https'
   service?: string
+  body?: string | Uint8Array<ArrayBuffer>
 }
 
 export function encodeString(data: string): Uint8Array<ArrayBuffer> {
@@ -26,8 +27,11 @@ function hex(data: ArrayBuffer): string {
     .join('')
 }
 
-export async function sha256(data: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', encodeString(data))
+export async function sha256(data: string | Uint8Array<ArrayBuffer>): Promise<string> {
+  if (typeof data === 'string') {
+    data = encodeString(data)
+  }
+  const digest = await crypto.subtle.digest('SHA-256', data)
   return hex(digest)
 }
 
@@ -89,6 +93,7 @@ function parseOptions(provided: GetSignedUrlOptions): Required<GetSignedUrlOptio
     query: {},
     protocol: 'https',
     service: 's3',
+    body: '',
     ...provided,
     path
   }
@@ -115,11 +120,15 @@ function getQueryParameters(options: Required<GetSignedUrlOptions>): URLSearchPa
   })
 }
 
-function getCanonicalRequest(
+async function getCanonicalRequest(
   options: Required<GetSignedUrlOptions>,
   queryParameters: URLSearchParams
-): string {
-  const {endpoint, method, path} = options
+): Promise<string> {
+  const {body, endpoint, method, path, service} = options
+  let hash = 'UNSIGNED-PAYLOAD'
+  if (service !== 's3') {
+    hash = await sha256(body)
+  }
   queryParameters.sort()
   return [
     method, NEWLINE,
@@ -128,7 +137,7 @@ function getCanonicalRequest(
     `host:${endpoint}`, NEWLINE,
     NEWLINE,
     'host', NEWLINE,
-    'UNSIGNED-PAYLOAD'
+    hash
   ].join('')
 }
 
@@ -174,7 +183,7 @@ function getUrl(
 export async function getSignedUrl(options: GetSignedUrlOptions): Promise<string> {
   const parsedOptions = parseOptions(options)
   const queryParameters = getQueryParameters(parsedOptions)
-  const canonicalRequest = getCanonicalRequest(parsedOptions, queryParameters)
+  const canonicalRequest = await getCanonicalRequest(parsedOptions, queryParameters)
   const signaturePayload = await getSignaturePayload(parsedOptions, canonicalRequest)
   const signatureKey = await getSignatureKey(parsedOptions)
   const signature = await hmacSha256Hex(signatureKey, signaturePayload)
